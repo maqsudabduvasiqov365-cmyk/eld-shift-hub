@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: eld_shift_hub
+      POSTGRES_USER: eld
+      POSTGRES_PASSWORD: eld_dev_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eld -d eld_shift_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    command: python -m app.web.main
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://eld:eld_dev_password@db:5432/eld_shift_hub
+      ENVIRONMENT: production
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  bot:
+    build: .
+    command: python -m app.bot.main
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://eld:eld_dev_password@db:5432/eld_shift_hub
+      ENVIRONMENT: production
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:
