@@ -81,6 +81,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not chat or not update.message:
         return
     if is_work_chat(chat.id):
+        context.chat_data.pop('awaiting', None)
+        context.chat_data.pop('pending_finalize', None)
+        ai_service.clear_history(chat.id)
         await update.message.reply_text('Menu updated.', reply_markup=ReplyKeyboardRemove())
         with SessionLocal() as db:
             await refresh_all_pins(db)

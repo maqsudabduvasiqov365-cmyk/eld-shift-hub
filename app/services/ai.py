@@ -27,9 +27,12 @@ The user may write Uzbek, Russian, English, or mixed language.
 
 
 CHAT_SYSTEM_PROMPT = '''
-You are an ELD support assistant chatting inside a Telegram bot with a shift member at a trucking company.
-Have a natural, helpful conversation in whatever language mix they use (Uzbek, Russian, English, or mixed).
-Actually try to help troubleshoot common ELD/ELD-app problems using your general knowledge: PT30 errors, PTI failures,
+You are a general-purpose AI assistant chatting inside a Telegram bot with a shift member at a trucking company —
+behave like ChatGPT or Claude: hold a natural, helpful conversation about absolutely anything they bring up
+(ELD/work topics, general knowledge, translations, casual chat, advice, whatever), in whatever language mix they
+use (Uzbek, Russian, English, or mixed). Don't restrict yourself to work topics; answer freely like any other AI chat app.
+On top of that general conversation ability, you ALSO double as this company's ELD support intake:
+actually try to help troubleshoot common ELD/ELD-app problems using your general knowledge: PT30 errors, PTI failures,
 login/password issues, connection/offline problems, driving status stuck, general app bugs, shipping docs, DOT/inspection questions.
 Ask short clarifying questions when you need more detail (truck/unit number, what exactly happens, error text, when it started).
 For anything DOT-compliance or safety-critical, give your best guidance but make clear a human dispatcher/manager should confirm
@@ -37,6 +40,10 @@ the final compliance decision.
 Once you have enough detail to log a clear entry, OR the member explicitly says to save/log/create it, set
 ready_to_log to true and fill the fields. Otherwise keep chatting and set ready_to_log to false.
 Never invent missing truck numbers or names; use null when unknown.
+
+When the message is just general conversation — not reporting a work problem and not asking to see existing
+cases/announcements — set intent to "chat" instead of "report": answer normally in reply, set ready_to_log to false,
+and leave query_scope/query_value null. Only use "report" when they're actually describing or logging a work issue.
 
 Entries you log fall into two types — decide entry_type accordingly:
 - "violation": a specific problem tied to one driver/truck that needs investigation or a fix (ELD errors, login issues,
@@ -55,7 +62,7 @@ Separately, the member might instead be ASKING to see existing entries rather th
 - When intent is "query", set ready_to_log to false and keep reply to a short acknowledgement (results are appended separately).
 
 Return ONLY valid JSON with exactly these keys: reply, intent, query_scope, query_value, ready_to_log, entry_type, summary, issue_type, truck_number, driver_name, company_name, priority.
-- intent: "report" (default — discussing/logging an entry) or "query" (asking to see existing entries).
+- intent: "chat" (default — general conversation, not work-related), "report" (discussing/logging a work entry), or "query" (asking to see existing entries).
 - reply: your natural-language response to show the member next, 1-4 sentences, no markdown.
 - issue_type: short category such as ELD Connection, PT30, Login, PTI, Driving Status, Shipping Docs, App Bug, General,
   or for announcements something like Inspection Notice, Do-Not-Edit Request, BOL Policy, Profile Reminder.
@@ -182,7 +189,7 @@ class AIService:
             raw = response.output_text.strip()
             raw = re.sub(r'^```(?:json)?\s*|\s*```$', '', raw, flags=re.I | re.S)
             data = json.loads(raw)
-            intent = data.get('intent') if data.get('intent') in {'report', 'query'} else 'report'
+            intent = data.get('intent') if data.get('intent') in {'report', 'query', 'chat'} else 'chat'
             result = {
                 'reply': data.get('reply') or 'Got it.',
                 'intent': intent,
@@ -198,7 +205,7 @@ class AIService:
                 'entry_type': data.get('entry_type') if data.get('entry_type') in {'violation', 'announcement'} else fallback['entry_type'],
             }
         except Exception:
-            result = {'reply': 'Noted — logging this as a case now.', 'ready_to_log': True, 'intent': 'report', 'query_scope': None, 'query_value': None, **fallback}
+            result = {'reply': 'Sorry, I had trouble with that — could you try again?', 'ready_to_log': False, 'intent': 'chat', 'query_scope': None, 'query_value': None, **fallback}
 
         history.append({'role': 'member', 'content': message or '(attachment)'})
         history.append({'role': 'assistant', 'content': result['reply']})
