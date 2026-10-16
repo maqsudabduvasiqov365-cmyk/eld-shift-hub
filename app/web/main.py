@@ -202,8 +202,10 @@ def api_activate_work_session(payload: ActivateShiftRequest, _: str = Depends(re
 
 
 def main():
+    import os
     import uvicorn
-    uvicorn.run('app.web.main:app', host='0.0.0.0', port=8000, reload=settings.environment == 'development')
+    port = int(os.environ.get('PORT', 8000))
+    uvicorn.run('app.web.main:app', host='0.0.0.0', port=port, reload=settings.environment == 'development')
 
 
 if __name__ == '__main__':
