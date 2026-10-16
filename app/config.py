@@ -1,4 +1,5 @@
 from pathlib import Path
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
 
     uploads_dir: Path = BASE_DIR / 'data' / 'uploads'
     timezone: str = 'America/Chicago'
+
+    @field_validator('telegram_bot_token', 'openai_api_key', 'admin_username', 'admin_password', mode='before')
+    @classmethod
+    def _strip_whitespace(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
     @property
     def ai_enabled(self) -> bool:
