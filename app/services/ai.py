@@ -1,11 +1,14 @@
 import base64
 import json
+import logging
 import mimetypes
 import re
 from pathlib import Path
 from typing import Any
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 CASE_JSON_PROMPT = '''
@@ -142,6 +145,7 @@ class AIService:
                 result['entry_type'] = 'violation'
             return result
         except Exception:
+            logger.exception('parse_case failed')
             return self._fallback(text)
 
     def transcribe(self, audio_path: str) -> str:
@@ -205,6 +209,7 @@ class AIService:
                 'entry_type': data.get('entry_type') if data.get('entry_type') in {'violation', 'announcement'} else fallback['entry_type'],
             }
         except Exception:
+            logger.exception('chat_turn failed')
             result = {'reply': 'Sorry, I had trouble with that — could you try again?', 'ready_to_log': False, 'intent': 'chat', 'query_scope': None, 'query_value': None, **fallback}
 
         history.append({'role': 'member', 'content': message or '(attachment)'})
