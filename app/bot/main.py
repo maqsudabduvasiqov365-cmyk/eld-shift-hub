@@ -19,9 +19,12 @@ from app.bot.handlers import (
     personal_start,
     personal_summary,
     quick_case,
+    send_open_case_reminders,
     start,
     whoami,
 )
+
+REMINDER_INTERVAL_SECONDS = 3600
 
 SHARED_COMMANDS = [
     BotCommand('create', 'Create a case'),
@@ -61,6 +64,15 @@ def build_personal_app(member_id: int, token: str) -> Application:
     return app
 
 
+async def hourly_reminder_loop():
+    while True:
+        await asyncio.sleep(REMINDER_INTERVAL_SECONDS)
+        try:
+            await send_open_case_reminders()
+        except Exception:
+            logger.exception('Hourly case reminder loop failed')
+
+
 async def run_all():
     init_db()
     if not settings.telegram_bot_token:
@@ -87,11 +99,14 @@ async def run_all():
 
     logger.info('Shared Shift Hub bot + %d personal bot(s) running.', len(running) - 1)
 
+    reminder_task = asyncio.create_task(hourly_reminder_loop())
+
     try:
         await asyncio.Event().wait()
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
+        reminder_task.cancel()
         for app in running:
             await app.updater.stop()
             await app.stop()

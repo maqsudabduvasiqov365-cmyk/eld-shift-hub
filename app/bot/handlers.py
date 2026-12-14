@@ -1,4 +1,5 @@
 import html
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -21,6 +22,9 @@ from app.services.cases import (
     update_case,
 )
 from app.bot.keyboards import active_cases_type_keyboard, back_keyboard, case_actions, confirm_keyboard, main_menu_keyboard, personal_case_actions, personal_menu_keyboard, shift_keyboard
+
+
+logger = logging.getLogger(__name__)
 
 
 def is_work_chat(chat_id: int) -> bool:
@@ -316,6 +320,37 @@ async def refresh_all_pins(db) -> None:
             db.commit()
 
         await _pin_summary(member_bot, member.personal_chat_id, text, member.pinned_message_id, save_member_pin)
+
+
+REMINDER_HEADER = "⏰ <b>Eslatma</b> — bu case hali ham ochiq, tekshiring: tuzatilgan bo'lsa ✅ Finished bosing."
+
+
+async def send_open_case_reminders() -> None:
+    with SessionLocal() as db:
+        cases = list_cases(db, active_only=True, limit=50)
+        if not cases:
+            return
+
+        if settings.telegram_bot_token and settings.shared_work_chat_id:
+            shared_bot = Bot(token=settings.telegram_bot_token)
+            try:
+                await shared_bot.send_message(chat_id=settings.shared_work_chat_id, text=REMINDER_HEADER, parse_mode='HTML')
+                for c in cases:
+                    await shared_bot.send_message(chat_id=settings.shared_work_chat_id, text=case_line(c), parse_mode='HTML', reply_markup=case_actions(c.id))
+            except Exception:
+                logger.exception('Failed to send hourly reminder to shared chat')
+
+        members = list(db.execute(
+            select(Member).where(Member.active.is_(True), Member.bot_token != '', Member.personal_chat_id.is_not(None))
+        ).scalars())
+        for member in members:
+            try:
+                member_bot = Bot(token=member.bot_token)
+                await member_bot.send_message(chat_id=member.personal_chat_id, text=REMINDER_HEADER, parse_mode='HTML')
+                for c in cases:
+                    await member_bot.send_message(chat_id=member.personal_chat_id, text=case_line(c), parse_mode='HTML', reply_markup=personal_case_actions(c.id))
+            except Exception:
+                logger.exception('Failed to send hourly reminder to member %s', member.id)
 
 
 async def finalize_case(context: ContextTypes.DEFAULT_TYPE, chat_id: int, db, shift_name: str):
