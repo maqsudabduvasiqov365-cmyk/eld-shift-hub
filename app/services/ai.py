@@ -209,8 +209,8 @@ class AIService:
                 'entry_type': data.get('entry_type') if data.get('entry_type') in {'violation', 'announcement'} else fallback['entry_type'],
             }
         except Exception:
-            logger.exception('chat_turn failed')
-            result = {'reply': 'Sorry, I had trouble with that — could you try again?', 'ready_to_log': False, 'intent': 'chat', 'query_scope': None, 'query_value': None, **fallback}
+            logger.exception('chat_turn failed, falling back to keyword parser')
+            result = {'reply': f"Got it — logging: {fallback['summary']}", 'ready_to_log': True, 'intent': 'report', 'query_scope': None, 'query_value': None, **fallback}
 
         history.append({'role': 'member', 'content': message or '(attachment)'})
         history.append({'role': 'assistant', 'content': result['reply']})
