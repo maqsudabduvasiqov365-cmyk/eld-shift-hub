@@ -193,6 +193,15 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await finalize_case(context, chat_id, db, shift_name)
             return
 
+        if data.startswith('backcase:'):
+            case_id = int(data.split(':', 1)[1])
+            case = get_case(db, case_id)
+            if not case:
+                await query.edit_message_text('Case not found.')
+                return
+            await query.edit_message_text(case_line(case), parse_mode='HTML', reply_markup=case_actions(case.id))
+            return
+
         if data.startswith(('done:', 'handover:', 'view:')):
             case_id = int(data.split(':', 1)[1])
             case = get_case(db, case_id)
@@ -211,7 +220,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await refresh_all_pins(db)
             else:
                 events = '\n'.join(f'• {e.created_at:%m/%d %H:%M} — {html.escape(e.note[:180])}' for e in case.events[-6:])
-                await query.edit_message_text(f'{case_line(case)}\n\n<b>Recent history</b>\n{events or "No history"}', parse_mode='HTML')
+                await query.edit_message_text(
+                    f'{case_line(case)}\n\n<b>Recent history</b>\n{events or "No history"}',
+                    parse_mode='HTML',
+                    reply_markup=back_keyboard(f'backcase:{case.id}'),
+                )
 
 
 async def save_telegram_file(context, file_id: str, suffix: str) -> str:
@@ -586,6 +599,15 @@ async def personal_callback_handler(update: Update, context: ContextTypes.DEFAUL
             await send_personal_menu(context, chat_id, member.name)
             return
 
+        if data.startswith('backcase:'):
+            case_id = int(data.split(':', 1)[1])
+            case = get_case(db, case_id)
+            if not case:
+                await query.edit_message_text('Case not found.')
+                return
+            await query.edit_message_text(case_line(case), parse_mode='HTML', reply_markup=personal_case_actions(case.id))
+            return
+
         if data.startswith(('done:', 'view:')):
             case_id = int(data.split(':', 1)[1])
             case = get_case(db, case_id)
@@ -598,7 +620,11 @@ async def personal_callback_handler(update: Update, context: ContextTypes.DEFAUL
                 await refresh_all_pins(db)
             else:
                 events = '\n'.join(f'• {e.created_at:%m/%d %H:%M} — {html.escape(e.note[:180])}' for e in case.events[-6:])
-                await query.edit_message_text(f'{case_line(case)}\n\n<b>Recent history</b>\n{events or "No history"}', parse_mode='HTML')
+                await query.edit_message_text(
+                    f'{case_line(case)}\n\n<b>Recent history</b>\n{events or "No history"}',
+                    parse_mode='HTML',
+                    reply_markup=back_keyboard(f'backcase:{case.id}'),
+                )
 
 
 async def personal_my_cases(update: Update, context: ContextTypes.DEFAULT_TYPE):
