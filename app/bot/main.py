@@ -7,9 +7,12 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.models import Member
+from telegram import BotCommand
+
 from app.bot.handlers import (
     active_cases_command,
     callback_handler,
+    create_case_command,
     personal_callback_handler,
     personal_fallback,
     personal_my_cases,
@@ -20,6 +23,18 @@ from app.bot.handlers import (
     whoami,
 )
 
+SHARED_COMMANDS = [
+    BotCommand('create', 'Create a case'),
+    BotCommand('active', 'View active cases'),
+    BotCommand('start', 'Main menu'),
+]
+
+PERSONAL_COMMANDS = [
+    BotCommand('mycases', 'My cases'),
+    BotCommand('summary', 'Summary'),
+    BotCommand('start', 'Main menu'),
+]
+
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 logger = logging.getLogger(__name__)
 
@@ -29,6 +44,7 @@ def build_shared_app() -> Application:
     app.add_handler(CommandHandler('start', start))
     app.add_handler(CommandHandler('whoami', whoami))
     app.add_handler(CommandHandler('active', active_cases_command))
+    app.add_handler(CommandHandler('create', create_case_command))
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler((filters.TEXT & ~filters.COMMAND) | filters.VOICE | filters.PHOTO | filters.Document.ALL, quick_case))
     return app
@@ -53,13 +69,16 @@ async def run_all():
     with SessionLocal() as db:
         members = list(db.execute(select(Member).where(Member.active.is_(True), Member.bot_token != '')).scalars())
 
-    apps: list[Application] = [build_shared_app()]
-    apps += [build_personal_app(m.id, m.bot_token) for m in members]
+    shared_app = build_shared_app()
+    personal_apps = [build_personal_app(m.id, m.bot_token) for m in members]
+    apps: list[tuple[Application, list[BotCommand]]] = [(shared_app, SHARED_COMMANDS)]
+    apps += [(app, PERSONAL_COMMANDS) for app in personal_apps]
 
     running: list[Application] = []
-    for app in apps:
+    for app, commands in apps:
         try:
             await app.initialize()
+            await app.bot.set_my_commands(commands)
             await app.start()
             await app.updater.start_polling(allowed_updates=['message', 'callback_query'])
             running.append(app)

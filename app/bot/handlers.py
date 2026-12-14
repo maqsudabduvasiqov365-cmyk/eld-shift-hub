@@ -94,6 +94,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def create_case_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat = update.effective_chat
+    if not chat or not update.message or not is_work_chat(chat.id):
+        return
+    await update.message.reply_text("Muammoni yozing — matn, ovozli xabar yoki skrinshot yuboring.", reply_markup=back_keyboard())
+
+
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     chat = update.effective_chat
