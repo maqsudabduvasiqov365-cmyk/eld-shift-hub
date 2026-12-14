@@ -87,7 +87,9 @@ class AIService:
     def _fallback(self, text: str) -> dict[str, Any]:
         cleaned = ' '.join((text or '').strip().split())
         truck = None
-        match = re.search(r'(?i)(?:truck|unit|tr)\s*#?\s*([A-Z0-9-]{2,12})', cleaned)
+        match = re.search(r'(?i)\b(?:truck|unit)\s*#?\s*([A-Z0-9][A-Z0-9-]{1,11})\b', cleaned)
+        if match and not re.search(r'\d', match.group(1)):
+            match = None
         if not match:
             match = re.search(r'\b(\d{2,5})\b', cleaned)
         if match:
@@ -215,8 +217,6 @@ class AIService:
         history.append({'role': 'member', 'content': message or '(attachment)'})
         history.append({'role': 'assistant', 'content': result['reply']})
         result['transcript'] = '\n'.join(f"{turn['role'].title()}: {turn['content']}" for turn in history)
-        if result['ready_to_log']:
-            history.clear()
         return result
 
 

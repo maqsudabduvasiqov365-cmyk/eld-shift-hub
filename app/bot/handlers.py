@@ -20,7 +20,7 @@ from app.services.cases import (
     next_shift_name,
     update_case,
 )
-from app.bot.keyboards import active_cases_type_keyboard, back_keyboard, case_actions, main_menu_keyboard, personal_case_actions, personal_menu_keyboard, shift_keyboard
+from app.bot.keyboards import active_cases_type_keyboard, back_keyboard, case_actions, confirm_keyboard, main_menu_keyboard, personal_case_actions, personal_menu_keyboard, shift_keyboard
 
 
 def is_work_chat(chat_id: int) -> bool:
@@ -58,6 +58,19 @@ def case_line(case) -> str:
         f'👤 {driver}   🏢 {company}   🚚 {truck}\n'
         f'📋 {html.escape(case.summary)}\n'
         f'🕒 {shift_uz} smena • {html.escape(owner)} • {when}'
+    )
+
+
+def pending_preview_text(parsed: dict) -> str:
+    marker = '📢' if parsed.get('entry_type') == 'announcement' else '🚨'
+    truck = html.escape(parsed['truck_number']) if parsed.get('truck_number') else '—'
+    driver = html.escape(parsed['driver_name']) if parsed.get('driver_name') else '—'
+    priority_uz = PRIORITY_UZ.get(parsed.get('priority'), parsed.get('priority'))
+    return (
+        f"{marker} <b>{html.escape(parsed.get('issue_type') or 'General')}</b> • {priority_uz}\n"
+        f'👤 {driver}   🚚 {truck}\n'
+        f"📋 {html.escape(parsed.get('summary') or '')}\n\n"
+        "Hammasi to'g'rimi?"
     )
 
 
@@ -131,6 +144,25 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not is_work_chat(chat_id):
                 return
             await query.edit_message_text('Turini tanlang:', reply_markup=active_cases_type_keyboard())
+            return
+
+        if data == 'confirm:edit':
+            if not is_work_chat(chat_id):
+                return
+            context.chat_data.pop('pending_confirm', None)
+            await query.edit_message_text("Muammoni qayta yozing — tuzatilgan matnni yuboring.", reply_markup=back_keyboard())
+            return
+
+        if data == 'confirm:good':
+            if not is_work_chat(chat_id):
+                return
+            pending = context.chat_data.pop('pending_confirm', None)
+            if not pending:
+                await query.edit_message_text(WELCOME_TEXT, parse_mode='HTML', reply_markup=main_menu_keyboard())
+                return
+            context.chat_data['pending_finalize'] = pending
+            context.chat_data['awaiting'] = 'name'
+            await query.edit_message_text("✅ Ready to save. What's your name?")
             return
 
         if data.startswith('activecases:'):
@@ -314,6 +346,7 @@ async def finalize_case(context: ContextTypes.DEFAULT_TYPE, chat_id: int, db, sh
         confirm = f"✅ <b>{case.public_id} saqlandi</b> — {delivered} ta hamkasbga yetkazildi.\n\n{case_line(case)}"
         await _send_to_members([member], confirm)
     await refresh_all_pins(db)
+    ai_service.clear_history(chat_id)
     await send_main_menu(context, chat_id)
 
 
@@ -362,27 +395,28 @@ async def quick_case(update: Update, context: ContextTypes.DEFAULT_TYPE):
     with SessionLocal() as db:
         if is_document:
             parsed = ai_service.parse_case(text, attachment_path if attachment_path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp')) else None)
-            context.chat_data['pending_finalize'] = {'text': text, 'attachment_path': attachment_path, 'parsed': parsed}
-            context.chat_data['awaiting'] = 'name'
-            await msg.reply_text('Got it. What\'s your name?')
+            context.chat_data['pending_confirm'] = {'text': text, 'attachment_path': attachment_path, 'parsed': parsed}
+            await msg.reply_text(pending_preview_text(parsed), parse_mode='HTML', reply_markup=confirm_keyboard())
             return
 
         result = ai_service.chat_turn(chat.id, text, image_path=attachment_path if is_image else None)
-        await msg.reply_text(result['reply'], reply_markup=main_menu_keyboard())
 
         if result.get('intent') == 'query':
+            await msg.reply_text(result['reply'], reply_markup=main_menu_keyboard())
             await run_case_query(context, chat.id, db, result.get('query_scope'), result.get('query_value'))
             return
 
         if result.get('ready_to_log'):
-            context.chat_data['pending_finalize'] = {
+            context.chat_data['pending_confirm'] = {
                 'text': text,
                 'transcript': result.get('transcript'),
                 'attachment_path': attachment_path,
                 'parsed': result,
             }
-            context.chat_data['awaiting'] = 'name'
-            await msg.reply_text('✅ Ready to save. What\'s your name?')
+            await msg.reply_text(pending_preview_text(result), parse_mode='HTML', reply_markup=confirm_keyboard())
+            return
+
+        await msg.reply_text(result['reply'], reply_markup=main_menu_keyboard())
 
 
 async def active_cases_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

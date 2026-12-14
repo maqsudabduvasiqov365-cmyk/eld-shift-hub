@@ -17,6 +17,12 @@ def active_cases_type_keyboard(back_callback: str = 'menu:main'):
     ])
 
 
+def confirm_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton('✏️ Tahrirlash', callback_data='confirm:edit'), InlineKeyboardButton('✅ Hammasi joyida', callback_data='confirm:good')],
+    ])
+
+
 def back_keyboard(callback_data: str = 'menu:main'):
     return InlineKeyboardMarkup([[InlineKeyboardButton('🔙 Back', callback_data=callback_data)]])
 
