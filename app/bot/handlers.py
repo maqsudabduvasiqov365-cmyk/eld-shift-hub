@@ -76,7 +76,7 @@ def pending_preview_text(parsed: dict) -> str:
 
 # ---------- Shared work account (Shift Hub) ----------
 # Two things you can do: check Active Cases, or just describe an issue to Create a Case.
-# Each case asks for the reporter's name and shift at the point it's saved — no persistent session.
+# Reporter name comes from the Telegram profile that confirms the case; only shift is asked at save time.
 
 WELCOME_TEXT = (
     '🚛💼 <b>ELD Work Mode</b> 🛠️\n\n'
@@ -160,9 +160,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not pending:
                 await query.edit_message_text(WELCOME_TEXT, parse_mode='HTML', reply_markup=main_menu_keyboard())
                 return
+            reporter_name = (query.from_user.full_name if query.from_user else '') or 'Unknown'
+            pending['reporter_name'] = reporter_name
             context.chat_data['pending_finalize'] = pending
-            context.chat_data['awaiting'] = 'name'
-            await query.edit_message_text("✅ Ready to save. What's your name?")
+            context.chat_data['awaiting'] = 'shift'
+            await query.edit_message_text(f'Thanks, {html.escape(reporter_name)}. Which shift?', reply_markup=shift_keyboard())
             return
 
         if data.startswith('activecases:'):
@@ -362,16 +364,6 @@ async def quick_case(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = msg.text or msg.caption or ''
-
-    if awaiting == 'name':
-        pending = context.chat_data.get('pending_finalize')
-        if not pending:
-            context.chat_data.pop('awaiting', None)
-        else:
-            pending['reporter_name'] = text.strip()
-            context.chat_data['awaiting'] = 'shift'
-            await msg.reply_text(f'Thanks, {html.escape(text.strip())}. Which shift?', reply_markup=shift_keyboard())
-            return
 
     attachment_path = None
     is_image = False
