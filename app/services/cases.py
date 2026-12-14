@@ -28,7 +28,7 @@ def create_quick_case(
     if entry_type not in ('violation', 'announcement'):
         entry_type = 'violation'
     case = Case(
-        public_id=f'temp-{uuid4().hex}',
+        public_id=f'temp-{uuid4().hex[:20]}',
         entry_type=entry_type,
         summary=parsed['summary'] or 'Quick case received',
         raw_input=raw_input,
